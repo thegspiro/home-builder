@@ -54,6 +54,11 @@ def test_required(name: str) -> None:
         ("IMPORT_PAYLOAD_RETENTION_DAYS", "-1"),
         ("IMPORT_PAYLOAD_RETENTION_DAYS", "4000"),
         ("IMPORT_PAYLOAD_RETENTION_DAYS", "soon"),
+        # Whole days only: 1.5 must not quietly become 1, nor 0.5 become 0 (off).
+        ("IMPORT_PAYLOAD_RETENTION_DAYS", "1.5"),
+        ("IMPORT_PAYLOAD_RETENTION_DAYS", "0.5"),
+        ("JOB_MAX_ATTEMPTS", "2.5"),
+        ("DATABASE_PORT", "3306.0"),
     ],
 )
 def test_invalid(name: str, value: str) -> None:

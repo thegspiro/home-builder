@@ -195,6 +195,9 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          # Without this the action also tags every stable release as latest, so a
+          # release built from an older commit would replace main's latest image.
+          flavor: latest=false
           # main: latest + sha-…; a release tag v1.2.3: 1.2.3 + 1.2 + sha-….
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
