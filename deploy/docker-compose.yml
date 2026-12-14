@@ -18,7 +18,9 @@ x-logging: &logging
 
 services:
   db:
-    image: mysql:8.4
+    # An exact version, so MySQL only changes when this file does. Update it within 8.4
+    # (LTS); test a backup and restore before moving to a new major version.
+    image: mysql:8.4.13
     restart: unless-stopped
     logging: *logging
     # Give InnoDB time for a clean shutdown (Docker's default is 10 seconds).

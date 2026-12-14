@@ -155,8 +155,11 @@ allows, and injection through imported data (YouTube titles, CSV files, pasted t
   - `import_jobs.payload` keeps the pasted text or CSV of each import until the
     worker clears it, 30 days after the job finished (`IMPORT_PAYLOAD_RETENTION_DAYS`).
   - Until then it is only visible to the people who could run that import.
-- **Images follow `latest` by default.** For a fixed, reviewable version, pin
-  `APP_IMAGE_TAG` to a `sha-…` tag, and `mysql:8.4` to a digest.
+- **Image versions are pinned.**
+  - The app and worker run the release named by `APP_IMAGE_TAG`.
+  - MySQL runs the exact version named in `docker-compose.yml`.
+  - Nothing changes until one of those does. Updating is a deliberate step,
+    with a backup first.
 - **`MYSQL_ROOT_PASSWORD` is in the `db` container's environment.** That is the
   official image's design. Anyone who can run `docker` on the server can read it,
   as they can everything else on the server.

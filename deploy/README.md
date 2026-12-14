@@ -79,7 +79,13 @@ scripts/restore.sh /backups/homebuilder-20261019-043000.sql.gz
 docker compose pull && docker compose up -d
 ```
 
-Pin `APP_IMAGE_TAG` to a `sha-…` tag for a fixed version; `latest` follows `main`.
+`APP_IMAGE_TAG` in `.env` picks the release, e.g. `1.0.0`. To update, set it
+to a newer release (listed under Releases on GitHub), take a backup, then pull.
+
+- **`latest`** follows the `main` branch instead of releases.
+- **`sha-…`** tags pin a single commit.
+- **MySQL** is pinned to an exact version in `docker-compose.yml` and changes only
+  when that file does.
 
 ## Rolling back a migration
 
