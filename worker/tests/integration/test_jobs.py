@@ -1,8 +1,11 @@
+import json
+
 import pytest
 
 from homebuilder_worker.db import connect
 from homebuilder_worker.jobs import (
     claim_next_job,
+    clear_old_payloads,
     complete_job,
     enqueue_job,
     fail_job,
@@ -129,3 +132,57 @@ def test_recovers_only_stale_running_jobs(conn) -> None:
     assert recover_stale_jobs(conn, stale_minutes=30, max_attempts=3) == 2
     status = {r["id"]: r["status"] for r in rows(conn, "SELECT id, status FROM import_jobs")}
     assert status == {stale: "queued", exhausted: "failed", fresh: "running"}
+
+
+def _finish(conn, job_id: int, status: str, days_ago: int) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE import_jobs SET status = %s, "
+            "finished_at = UTC_TIMESTAMP() - INTERVAL %s DAY WHERE id = %s",
+            (status, days_ago, job_id),
+        )
+    conn.commit()
+
+
+def test_clears_only_old_finished_import_text(conn) -> None:
+    old_done = enqueue_job(conn, "paste_import", {"text": "old"}, created_by="u@example.com")
+    old_failed = enqueue_job(conn, "csv_import", {"csv": "Video ID\nx"}, created_by="u@example.com")
+    recent = enqueue_job(conn, "paste_import", {"text": "recent"}, created_by="u@example.com")
+    queued = enqueue_job(conn, "paste_import", {"text": "waiting"}, created_by="u@example.com")
+    playlist = enqueue_job(conn, "playlist_sync", {"playlistId": 7}, created_by="u@example.com")
+    conn.commit()
+    _finish(conn, old_done, "succeeded", 31)
+    _finish(conn, old_failed, "failed", 45)
+    _finish(conn, recent, "succeeded", 29)
+    _finish(conn, playlist, "succeeded", 90)
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE import_jobs SET result = JSON_OBJECT('added', 3), error = 'kept' WHERE id = %s",
+            (old_done,),
+        )
+    conn.commit()
+
+    assert clear_old_payloads(conn, 30) == 2
+    assert clear_old_payloads(conn, 30) == 0  # already cleared
+
+    payloads = {
+        r["id"]: json.loads(r["payload"]) for r in rows(conn, "SELECT id, payload FROM import_jobs")
+    }
+    assert payloads[old_done] == {} and payloads[old_failed] == {}
+    assert payloads[recent] == {"text": "recent"}
+    assert payloads[queued] == {"text": "waiting"}
+    assert payloads[playlist] == {"playlistId": 7}
+    # The job's outcome is kept.
+    kept = rows(conn, "SELECT status, result, error FROM import_jobs WHERE id = %s", (old_done,))
+    assert kept[0]["status"] == "succeeded" and kept[0]["error"] == "kept"
+    assert json.loads(kept[0]["result"]) == {"added": 3}
+
+
+def test_zero_days_keeps_everything(conn) -> None:
+    job = enqueue_job(conn, "paste_import", {"text": "keep"}, created_by="u@example.com")
+    conn.commit()
+    _finish(conn, job, "succeeded", 400)
+    assert clear_old_payloads(conn, 0) == 0
+    assert json.loads(rows(conn, "SELECT payload FROM import_jobs")[0]["payload"]) == {
+        "text": "keep"
+    }

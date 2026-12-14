@@ -32,7 +32,7 @@ cat >"$WORK/stack/docker-compose.yml" <<EOF
 name: $PROJECT
 services:
   db:
-    image: mysql:8.4
+    image: mysql:8.4.13
     environment:
       MYSQL_DATABASE: homebuilder
       MYSQL_USER: homebuilder
@@ -45,7 +45,7 @@ services:
       retries: 60
   app:
     # Stands in for the real app: restore.sh must stop and restart it.
-    image: mysql:8.4
+    image: mysql:8.4.13
     entrypoint: ['sleep', 'infinity']
 EOF
 cat >"$WORK/stack/.env" <<EOF

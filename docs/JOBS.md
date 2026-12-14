@@ -61,6 +61,16 @@ also returns `playlistEntries`.
 
 `apply_rules` returns `{"videos", "suggested"}`.
 
+## Clearing stored imports
+
+The `payload` of a `paste_import` or `csv_import` job holds the text a person
+pasted or uploaded. Once such a job has finished (`succeeded` or `failed`) more
+than `IMPORT_PAYLOAD_RETENTION_DAYS` whole days ago (default 30), the worker replaces its
+payload with `{}`. The job row, its `result` counts and its `error` are kept.
+Other job types hold only IDs and are not cleared. Each worker runs this check
+when it starts and then hourly. The check is safe to run from several workers at
+once. Set the variable to `0` to keep payloads forever.
+
 ## Nightly sync
 
 At `SYNC_TIME` (default `03:00`, in the worker's `TZ`), one worker enqueues a

@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+    # A release: pushing a tag like v1.2.3 publishes images tagged 1.2.3 and 1.2.
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: read
@@ -21,7 +23,7 @@ jobs:
         working-directory: app
     services:
       mysql:
-        image: mysql:8.4
+        image: mysql:8.4.13
         env:
           MYSQL_ROOT_PASSWORD: ci-root-password
           MYSQL_DATABASE: homebuilder_test
@@ -101,7 +103,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mysql:
-        image: mysql:8.4
+        image: mysql:8.4.13
         env:
           MYSQL_ROOT_PASSWORD: ci-root-password
           MYSQL_DATABASE: homebuilder_test
@@ -178,8 +180,8 @@ jobs:
       contents: read
       packages: write
     env:
-      # Pushed only from main; pull requests just prove the images build.
-      PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      # Pushed from main and from release tags; pull requests just prove the images build.
+      PUSH: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -193,8 +195,14 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          # Without this the action also tags every stable release as latest, so a
+          # release built from an older commit would replace main's latest image.
+          flavor: latest=false
+          # main: latest + sha-…; a release tag v1.2.3: 1.2.3 + 1.2 + sha-….
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
             type=sha,format=short
       - uses: docker/build-push-action@v6
         with:

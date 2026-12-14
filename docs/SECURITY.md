@@ -147,16 +147,21 @@ allows, and injection through imported data (YouTube titles, CSV files, pasted t
   - The app trusts whoever Access lets through, and then applies its own roles.
   - Keep the Access policy limited to people who should use the library.
   - Keep `ADMIN_EMAILS` short.
-- **No rate limiting in the app.**
-  - Unauthenticated requests never reach it (Access answers them).
-  - Signed-in users are trusted not to flood it. If that changes, add Cloudflare
-    rate-limiting rules for the hostname.
-- **Import payloads are kept.**
-  - `import_jobs.payload` keeps the pasted text or CSV of each import.
-  - It is only visible to the people who could run that import.
-  - It could be cleared once a job finishes. That is a small follow-up if wanted.
-- **Images follow `latest` by default.** For a fixed, reviewable version, pin
-  `APP_IMAGE_TAG` to a `sha-…` tag, and `mysql:8.4` to a digest.
+- **Rate limiting happens at Cloudflare, not in the app.**
+  - Unauthenticated requests never reach the app (Access answers them).
+  - The Unraid guide's Cloudflare step adds a rate-limiting rule for the
+    hostname: 100 requests per 10 seconds per IP, then a block.
+  - The app itself has no per-user limit; signed-in users are trusted not to
+    flood it.
+- **Import payloads are kept for 30 days.**
+  - `import_jobs.payload` keeps the pasted text or CSV of each import until the
+    worker clears it, 30 days after the job finished (`IMPORT_PAYLOAD_RETENTION_DAYS`).
+  - Until then it is only visible to the people who could run that import.
+- **Image versions are pinned.**
+  - The app and worker run the release named by `APP_IMAGE_TAG`.
+  - MySQL runs the exact version named in `docker-compose.yml`.
+  - Nothing changes until one of those does. Updating is a deliberate step,
+    with a backup first.
 - **`MYSQL_ROOT_PASSWORD` is in the `db` container's environment.** That is the
   official image's design. Anyone who can run `docker` on the server can read it,
   as they can everything else on the server.
