@@ -151,10 +151,10 @@ allows, and injection through imported data (YouTube titles, CSV files, pasted t
   - Unauthenticated requests never reach it (Access answers them).
   - Signed-in users are trusted not to flood it. If that changes, add Cloudflare
     rate-limiting rules for the hostname.
-- **Import payloads are kept.**
-  - `import_jobs.payload` keeps the pasted text or CSV of each import.
-  - It is only visible to the people who could run that import.
-  - It could be cleared once a job finishes. That is a small follow-up if wanted.
+- **Import payloads are kept for 30 days.**
+  - `import_jobs.payload` keeps the pasted text or CSV of each import until the
+    worker clears it, 30 days after the job finished (`IMPORT_PAYLOAD_RETENTION_DAYS`).
+  - Until then it is only visible to the people who could run that import.
 - **Images follow `latest` by default.** For a fixed, reviewable version, pin
   `APP_IMAGE_TAG` to a `sha-…` tag, and `mysql:8.4` to a digest.
 - **`MYSQL_ROOT_PASSWORD` is in the `db` container's environment.** That is the

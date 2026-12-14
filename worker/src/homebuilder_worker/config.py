@@ -35,6 +35,8 @@ class WorkerConfig:
     ytdlp_timeout_seconds: int
     heartbeat_file: str
     log_level: str
+    # Days after which a finished import's pasted text or CSV is cleared; 0 keeps it.
+    import_payload_retention_days: int
 
 
 def _required(env: Mapping[str, str], name: str) -> str:
@@ -90,4 +92,7 @@ def load_config(env: Mapping[str, str] | None = None) -> WorkerConfig:
         ytdlp_timeout_seconds=int(_number(env, "YTDLP_TIMEOUT_SECONDS", "300", 10, 3600)),
         heartbeat_file=env.get("HEARTBEAT_FILE", "").strip() or "/tmp/worker-heartbeat",  # noqa: S108
         log_level=log_level,
+        import_payload_retention_days=int(
+            _number(env, "IMPORT_PAYLOAD_RETENTION_DAYS", "30", 0, 3650)
+        ),
     )
