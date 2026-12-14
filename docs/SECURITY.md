@@ -147,10 +147,12 @@ allows, and injection through imported data (YouTube titles, CSV files, pasted t
   - The app trusts whoever Access lets through, and then applies its own roles.
   - Keep the Access policy limited to people who should use the library.
   - Keep `ADMIN_EMAILS` short.
-- **No rate limiting in the app.**
-  - Unauthenticated requests never reach it (Access answers them).
-  - Signed-in users are trusted not to flood it. If that changes, add Cloudflare
-    rate-limiting rules for the hostname.
+- **Rate limiting happens at Cloudflare, not in the app.**
+  - Unauthenticated requests never reach the app (Access answers them).
+  - The Unraid guide's Cloudflare step adds a rate-limiting rule for the
+    hostname: 100 requests per 10 seconds per IP, then a block.
+  - The app itself has no per-user limit; signed-in users are trusted not to
+    flood it.
 - **Import payloads are kept for 30 days.**
   - `import_jobs.payload` keeps the pasted text or CSV of each import until the
     worker clears it, 30 days after the job finished (`IMPORT_PAYLOAD_RETENTION_DAYS`).

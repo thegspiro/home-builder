@@ -47,7 +47,28 @@ In the Cloudflare Zero Trust dashboard:
    on that network already answers to `app`, use `home-builder-app-1:8080`
    instead.
 
-## 2. Put the files on the server
+Then, in the regular Cloudflare dashboard (not Zero Trust), add a
+**rate-limiting rule** for the same hostname. It stops a flood of requests at
+Cloudflare before it reaches your server.
+
+5. Open your domain, then **Security → WAF → Rate limiting rules → Create rule**.
+6. Set it up as follows:
+   - **Name:** `home-builder`.
+   - **If incoming requests match:** field *Hostname*, operator *equals*, value
+     `videos.example.com` (your hostname).
+   - **With the same characteristics:** *IP*.
+   - **When rate exceeds:** `100` requests per `10 seconds`.
+   - **Then take action:** *Block*, for the shortest duration offered.
+7. Deploy it.
+
+**Why these numbers:**
+- **It leaves normal use alone.** A page load is a few dozen requests at most,
+  so normal use, including the 3D house, stays far below the limit. If people
+  ever get blocked during normal use, raise the number.
+- **The free plan allows it.** It includes one rate-limiting rule with a
+  10-second period. Paid plans offer longer periods and more choices, which
+  this rule doesn't need.
+
 
 ```sh
 mkdir -p /mnt/user/appdata/home-builder
