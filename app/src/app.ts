@@ -25,7 +25,7 @@ declare module 'fastify' {
 
 export interface AppDependencies {
   config: Pick<AppConfig, 'publicOrigin' | 'adminEmails' | 'logLevel'> &
-    Partial<Pick<AppConfig, 'webRoot'>>;
+    Partial<Pick<AppConfig, 'webRoot' | 'holidaySeason'>>;
   db: Kysely<Database>;
   verifyAccess: AccessVerifier;
   logger?: FastifyServerOptions['logger'];
@@ -160,7 +160,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   }
 
   await app.register(healthRoutes, { db: deps.db });
-  await app.register(meRoutes, { db: deps.db });
+  await app.register(meRoutes, {
+    db: deps.db,
+    holidaySeason: deps.config.holidaySeason ?? null,
+  });
   await app.register(houseRoutes, { db: deps.db });
   await app.register(importRoutes, { db: deps.db });
   await app.register(libraryRoutes, { db: deps.db });

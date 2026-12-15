@@ -113,6 +113,31 @@ def recover_stale_jobs(conn: Connection, stale_minutes: int, max_attempts: int) 
     return count
 
 
+# Job types whose payload holds text a person pasted or uploaded.
+USER_CONTENT_JOB_TYPES = ("paste_import", "csv_import")
+
+
+def clear_old_payloads(conn: Connection, retention_days: int) -> int:
+    """Empties the payload (the pasted text or CSV) of import jobs that finished more than
+    retention_days ago. The job row, its result counts and its error stay. Other job types
+    hold only IDs and are left alone. Safe to run from several workers at once."""
+    if retention_days <= 0:
+        return 0
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE import_jobs SET payload = JSON_OBJECT() "
+            "WHERE type IN (%s, %s) AND status IN ('succeeded', 'failed') "
+            "AND finished_at < UTC_TIMESTAMP() - INTERVAL %s DAY "
+            "AND JSON_LENGTH(payload) > 0",
+            (*USER_CONTENT_JOB_TYPES, retention_days),
+        )
+        count = cur.rowcount
+    conn.commit()
+    if count:
+        log.info("cleared the stored text of %d finished import job(s)", count)
+    return count
+
+
 def enqueue_job(
     conn: Connection,
     job_type: str,

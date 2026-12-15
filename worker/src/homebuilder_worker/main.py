@@ -16,13 +16,20 @@ from . import playlist
 from .config import ConfigError, WorkerConfig, load_config
 from .db import connect
 from .handlers import RETRYABLE, PermanentJobError, Services, run_job
-from .jobs import claim_next_job, complete_job, fail_job, recover_stale_jobs
+from .jobs import (
+    claim_next_job,
+    clear_old_payloads,
+    complete_job,
+    fail_job,
+    recover_stale_jobs,
+)
 from .metadata import OEmbedClient
 from .scheduler import run_nightly_if_due
 
 log = logging.getLogger("homebuilder_worker")
 
 RECOVER_EVERY_SECONDS = 600
+CLEAR_PAYLOADS_EVERY_SECONDS = 3600
 
 
 class Worker:
@@ -31,7 +38,11 @@ class Worker:
         self.services = services
         self.stopping = False
         self._conn: pymysql.connections.Connection | None = None
-        self._last_recover = 0.0
+        # None means "never run": both housekeeping steps run on the first tick.
+        # (time.monotonic() counts from an arbitrary point such as boot, so 0.0 is not
+        # a safe "long ago".)
+        self._last_recover: float | None = None
+        self._last_payload_clear: float | None = None
 
     def stop(self, signum: int, _frame: FrameType | None) -> None:
         log.info("received signal %d; finishing the current job, then exiting", signum)
@@ -54,9 +65,16 @@ class Worker:
     def tick(self) -> bool:
         """One iteration. Returns True if a job was processed."""
         conn = self._connection()
-        if time.monotonic() - self._last_recover > RECOVER_EVERY_SECONDS:
+        now = time.monotonic()
+        if self._last_recover is None or now - self._last_recover > RECOVER_EVERY_SECONDS:
             recover_stale_jobs(conn, self.config.job_stale_minutes, self.config.max_attempts)
-            self._last_recover = time.monotonic()
+            self._last_recover = now
+        if (
+            self._last_payload_clear is None
+            or now - self._last_payload_clear > CLEAR_PAYLOADS_EVERY_SECONDS
+        ):
+            clear_old_payloads(conn, self.config.import_payload_retention_days)
+            self._last_payload_clear = now
         run_nightly_if_due(conn, datetime.now(UTC), self.config.timezone, self.config.sync_time)
 
         job = claim_next_job(conn)

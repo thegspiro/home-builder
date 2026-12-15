@@ -22,6 +22,12 @@ export interface AccessConfig {
   audience: string;
 }
 
+/** Days of the year when the 3D house opens in decorations mode, as "MM-DD". */
+export interface HolidaySeason {
+  start: string;
+  end: string;
+}
+
 export interface AppConfig {
   host: string;
   port: number;
@@ -33,6 +39,8 @@ export interface AppConfig {
   database: DatabaseConfig;
   /** Directory with the built web pages (web/dist), or null to serve the API only. */
   webRoot: string | null;
+  /** When decorations mode is on by default; null turns the seasonal default off. */
+  holidaySeason: HolidaySeason | null;
 }
 
 export class ConfigError extends Error {
@@ -116,6 +124,36 @@ function parseWebRoot(raw: string | undefined): string | null {
   return value;
 }
 
+const DEFAULT_HOLIDAY_SEASON = '11-15/01-05';
+const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+function monthDay(raw: string): string | null {
+  const match = /^(\d{2})-(\d{2})$/.exec(raw);
+  if (!match) return null;
+  const month = Number(match[1]);
+  const day = Number(match[2]);
+  const maxDay = DAYS_IN_MONTH[month - 1];
+  return maxDay !== undefined && day >= 1 && day <= maxDay ? raw : null;
+}
+
+/**
+ * HOLIDAY_SEASON: "MM-DD/MM-DD" (start/end, inclusive; it may wrap past New Year), or
+ * "off". Unset or empty means the default, Nov 15 to Jan 5.
+ */
+export function parseHolidaySeason(raw: string | undefined): HolidaySeason | null {
+  const value = raw?.trim() || DEFAULT_HOLIDAY_SEASON;
+  if (value.toLowerCase() === 'off') return null;
+  const [rawStart, rawEnd, ...extra] = value.split('/');
+  const start = monthDay(rawStart ?? '');
+  const end = monthDay(rawEnd ?? '');
+  if (!start || !end || extra.length > 0) {
+    throw new ConfigError(
+      `HOLIDAY_SEASON must be "MM-DD/MM-DD" (e.g. ${DEFAULT_HOLIDAY_SEASON}) or "off", got "${value}"`,
+    );
+  }
+  return { start, end };
+}
+
 export function loadDatabaseConfig(env: Env = process.env): DatabaseConfig {
   return {
     host: required(env, 'DATABASE_HOST'),
@@ -153,6 +191,7 @@ export function loadConfig(env: Env = process.env): AppConfig {
     host: optional(env, 'HOST', '0.0.0.0'),
     port: integer('PORT', optional(env, 'PORT', '8080'), 1, 65535),
     webRoot: parseWebRoot(env['WEB_ROOT']),
+    holidaySeason: parseHolidaySeason(env['HOLIDAY_SEASON']),
     logLevel,
     publicOrigin: parseOrigin(required(env, 'PUBLIC_ORIGIN')),
     adminEmails: parseAdminEmails(optional(env, 'ADMIN_EMAILS', '')),

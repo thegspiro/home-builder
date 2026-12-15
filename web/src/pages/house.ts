@@ -458,6 +458,7 @@ function tagsSection(
     'aria-label': 'New tag name',
     required: true,
   });
+  const holiday = h('input', { type: 'checkbox' });
   return h(
     'section',
     { class: 'panel' },
@@ -471,6 +472,7 @@ function tagsSection(
               'li',
               { class: 'chip' },
               t.name,
+              t.kind === 'holiday' ? h('span', { class: 'muted' }, ' (holiday)') : null,
               canEdit
                 ? h(
                     'button',
@@ -504,13 +506,19 @@ function tagsSection(
               submit: (event) => {
                 event.preventDefault();
                 void attempt(
-                  () => api('POST', '/api/tags', { name: name.value, houseId }),
+                  () =>
+                    api('POST', '/api/tags', {
+                      name: name.value,
+                      houseId,
+                      ...(holiday.checked ? { kind: 'holiday' } : {}),
+                    }),
                   'Tag added.',
                 ).then(refresh);
               },
             },
           },
           name,
+          h('label', { class: 'check' }, holiday, ' Holiday tag (shows in decorations mode)'),
           h('button', { type: 'submit' }, 'Add tag'),
         )
       : null,

@@ -8,7 +8,7 @@ import type { Session } from '../lib/session';
 import type { Catalog, HouseSummary, Job, KeywordRule, Playlist, TagKind } from '../lib/types';
 import { importForm, jobList } from './imports';
 
-const TAG_KINDS: TagKind[] = ['task', 'skill', 'topic', 'trade', 'tools', 'other'];
+const TAG_KINDS: TagKind[] = ['task', 'skill', 'topic', 'trade', 'tools', 'holiday', 'other'];
 
 async function run(session: Session): Promise<void> {
   const root = byId('admin');

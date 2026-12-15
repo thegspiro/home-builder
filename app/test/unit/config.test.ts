@@ -2,7 +2,13 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ConfigError, loadConfig, loadDatabaseConfig, parseAdminEmails } from '../../src/config.js';
+import {
+  ConfigError,
+  loadConfig,
+  loadDatabaseConfig,
+  parseAdminEmails,
+  parseHolidaySeason,
+} from '../../src/config.js';
 
 const VALID_ENV = {
   CF_ACCESS_TEAM_DOMAIN: 'myteam.cloudflareaccess.com',
@@ -28,6 +34,7 @@ describe('loadConfig', () => {
       audience: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6',
     });
     expect(config.database).toMatchObject({ host: 'db', port: 3306, connectionLimit: 10 });
+    expect(config.holidaySeason).toEqual({ start: '11-15', end: '01-05' });
   });
 
   it.each([
@@ -72,6 +79,36 @@ describe('loadConfig', () => {
     expect(
       loadDatabaseConfig({ DATABASE_HOST, DATABASE_NAME, DATABASE_USER, DATABASE_PASSWORD }),
     ).toMatchObject({ host: 'db', database: 'homebuilder' });
+  });
+});
+
+describe('HOLIDAY_SEASON', () => {
+  it('defaults to Nov 15 – Jan 5 when unset or empty', () => {
+    expect(parseHolidaySeason(undefined)).toEqual({ start: '11-15', end: '01-05' });
+    expect(parseHolidaySeason('  ')).toEqual({ start: '11-15', end: '01-05' });
+  });
+
+  it('accepts any valid window, including one inside a single year', () => {
+    expect(parseHolidaySeason('10-01/10-31')).toEqual({ start: '10-01', end: '10-31' });
+    expect(parseHolidaySeason('12-01/02-29')).toEqual({ start: '12-01', end: '02-29' });
+  });
+
+  it('can be turned off', () => {
+    expect(parseHolidaySeason('off')).toBeNull();
+    expect(parseHolidaySeason('OFF')).toBeNull();
+  });
+
+  it.each([
+    '11-15',
+    '11-15/01-05/02-01',
+    '13-01/01-05',
+    '11-31/01-05',
+    '02-30/03-01',
+    '1-5/2-6',
+    'soon',
+  ])('rejects %s', (value) => {
+    expect(() => parseHolidaySeason(value)).toThrow(ConfigError);
+    expect(() => loadConfig({ ...VALID_ENV, HOLIDAY_SEASON: value })).toThrow(/HOLIDAY_SEASON/);
   });
 });
 

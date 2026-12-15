@@ -14,7 +14,7 @@ type Defaulted<T> = ColumnType<T, T | undefined, T>;
 
 export type AreaCategory = 'interior' | 'exterior' | 'system' | 'workshop';
 export type HouseRole = 'owner' | 'editor' | 'viewer';
-export type TagKind = 'task' | 'skill' | 'topic' | 'trade' | 'tools' | 'other';
+export type TagKind = 'task' | 'skill' | 'topic' | 'trade' | 'tools' | 'holiday' | 'other';
 export type VideoSource = 'playlist' | 'csv' | 'paste' | 'manual';
 export type ReviewStatus = 'inbox' | 'sorted';
 export type MetadataStatus = 'pending' | 'ok' | 'unavailable';

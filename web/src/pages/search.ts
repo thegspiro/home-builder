@@ -4,6 +4,7 @@ import { api, query } from '../lib/api';
 import { byId, h, replaceChildren } from '../lib/dom';
 import { areaParams } from '../lib/filters';
 import { pluralize } from '../lib/format';
+import { HOLIDAY_KIND, splitHolidayTags } from '../lib/holiday';
 import { startPage } from '../lib/page';
 import { videoCard } from '../lib/player';
 import type { Session } from '../lib/session';
@@ -28,6 +29,7 @@ async function run(session: Session): Promise<void> {
     (url.searchParams.get('tags') ?? '').split(',').filter(Boolean).map(Number),
   );
   qInput.value = url.searchParams.get('q') ?? '';
+  let anyHoliday = url.searchParams.get('holiday') === '1';
 
   replaceChildren(
     areaSelect,
@@ -41,28 +43,60 @@ async function run(session: Session): Promise<void> {
   areaSelect.value = url.searchParams.get('area') ?? '';
 
   const tagFilter = byId('tag-filter');
-  replaceChildren(
-    tagFilter,
-    ...catalog.tags.map((tag) => {
-      const button = h(
-        'button',
-        {
-          type: 'button',
-          class: 'chip-toggle',
-          'aria-pressed': selectedTags.has(tag.id) ? 'true' : 'false',
-          on: {
-            click: () => {
-              if (selectedTags.has(tag.id)) selectedTags.delete(tag.id);
-              else selectedTags.add(tag.id);
-              button.setAttribute('aria-pressed', selectedTags.has(tag.id) ? 'true' : 'false');
-              void search(true);
-            },
+  function tagChip(tag: Catalog['tags'][number]): HTMLButtonElement {
+    const button = h(
+      'button',
+      {
+        type: 'button',
+        class: 'chip-toggle',
+        'aria-pressed': selectedTags.has(tag.id) ? 'true' : 'false',
+        on: {
+          click: () => {
+            if (selectedTags.has(tag.id)) selectedTags.delete(tag.id);
+            else selectedTags.add(tag.id);
+            button.setAttribute('aria-pressed', selectedTags.has(tag.id) ? 'true' : 'false');
+            void search(true);
           },
         },
-        tag.name,
-      );
-      return button;
-    }),
+      },
+      tag.name,
+    );
+    return button;
+  }
+  const { holiday, other } = splitHolidayTags(catalog.tags);
+  const anyHolidayChip = h(
+    'button',
+    {
+      type: 'button',
+      class: 'chip-toggle festive',
+      'aria-pressed': anyHoliday ? 'true' : 'false',
+      on: {
+        click: () => {
+          anyHoliday = !anyHoliday;
+          anyHolidayChip.setAttribute('aria-pressed', anyHoliday ? 'true' : 'false');
+          void search(true);
+        },
+      },
+    },
+    'Any holiday',
+  );
+  replaceChildren(
+    tagFilter,
+    holiday.length
+      ? h(
+          'div',
+          { class: 'chip-group', role: 'group', 'aria-label': 'Holidays' },
+          h('span', { class: 'chip-group-label' }, 'Holidays'),
+          anyHolidayChip,
+          ...holiday.map(tagChip),
+        )
+      : null,
+    h(
+      'div',
+      { class: 'chip-group', role: 'group', 'aria-label': 'Tags' },
+      holiday.length ? h('span', { class: 'chip-group-label' }, 'Tags') : null,
+      ...other.map(tagChip),
+    ),
   );
 
   let offset = 0;
@@ -75,6 +109,7 @@ async function run(session: Session): Promise<void> {
       houseId,
       q: qInput.value.trim() || undefined,
       tagIds: selectedTags.size ? [...selectedTags].join(',') : undefined,
+      tagKind: anyHoliday ? HOLIDAY_KIND : undefined,
       ...areaParams(areaSelect.value),
       limit: PAGE_SIZE,
       offset,
@@ -87,6 +122,7 @@ async function run(session: Session): Promise<void> {
       ['q', params.q],
       ['tags', params.tagIds],
       ['area', areaSelect.value || undefined],
+      ['holiday', anyHoliday ? '1' : undefined],
     ] as const) {
       if (value) state.searchParams.set(key, value);
       else state.searchParams.delete(key);

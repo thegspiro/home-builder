@@ -20,6 +20,18 @@ def test_defaults() -> None:
     assert config.sync_time == time(3, 0)
     assert config.timezone.key == "UTC"
     assert config.max_attempts == 3
+    assert config.import_payload_retention_days == 30
+
+
+def test_payload_retention_can_be_changed_or_turned_off() -> None:
+    assert (
+        load_config({**ENV, "IMPORT_PAYLOAD_RETENTION_DAYS": "7"}).import_payload_retention_days
+        == 7
+    )
+    assert (
+        load_config({**ENV, "IMPORT_PAYLOAD_RETENTION_DAYS": "0"}).import_payload_retention_days
+        == 0
+    )
 
 
 @pytest.mark.parametrize(
@@ -39,6 +51,14 @@ def test_required(name: str) -> None:
         ("POLL_INTERVAL_SECONDS", "0"),
         ("DATABASE_PORT", "x"),
         ("LOG_LEVEL", "loud"),
+        ("IMPORT_PAYLOAD_RETENTION_DAYS", "-1"),
+        ("IMPORT_PAYLOAD_RETENTION_DAYS", "4000"),
+        ("IMPORT_PAYLOAD_RETENTION_DAYS", "soon"),
+        # Whole days only: 1.5 must not quietly become 1, nor 0.5 become 0 (off).
+        ("IMPORT_PAYLOAD_RETENTION_DAYS", "1.5"),
+        ("IMPORT_PAYLOAD_RETENTION_DAYS", "0.5"),
+        ("JOB_MAX_ATTEMPTS", "2.5"),
+        ("DATABASE_PORT", "3306.0"),
     ],
 )
 def test_invalid(name: str, value: str) -> None:
