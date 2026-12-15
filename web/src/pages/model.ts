@@ -285,7 +285,14 @@ async function run(session: Session): Promise<void> {
       h(
         'p',
         { class: 'muted' },
-        h('a', { href: `/?house=${house.id}&area=room:${placed.area.id}` }, 'Open in Search'),
+        h(
+          'a',
+          {
+            // Search keeps decorations mode as its "Any holiday" filter.
+            href: `/?house=${house.id}&area=room:${placed.area.id}${decorations ? '&holiday=1' : ''}`,
+          },
+          'Open in Search',
+        ),
       ),
     ];
   }

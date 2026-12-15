@@ -82,6 +82,19 @@ test('decorations mode shows only holiday videos for the same house', async ({ p
   await expect(panel(page).getByRole('heading', { name: 'Cleaning gutters' })).toHaveCount(0);
   expect(page.url()).toContain('decor=on');
 
+  // "Open in Search" keeps the holiday filter for the same room.
+  await panel(page).getByRole('link', { name: 'Open in Search' }).click();
+  await expect(page.getByText('1 video found')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Hanging Christmas lights on the roof' }),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Cleaning gutters' })).toHaveCount(0);
+  await expect(
+    page.getByRole('group', { name: 'Holidays' }).getByRole('button', { name: 'Any holiday' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await page.goBack();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
   // Rooms show how many holiday videos they have.
   await expect(menuItem(page, /^Deck\/porch\s*1$/)).toBeVisible();
   await expect(menuItem(page, /^Kitchen\s*0$/)).toBeVisible();
