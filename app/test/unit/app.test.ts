@@ -77,7 +77,12 @@ describe('HTTP app (no database)', () => {
       headers: await auth('Someone@Example.com'),
     });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ email: 'someone@example.com', isAdmin: false, houses: [] });
+    expect(res.json()).toEqual({
+      email: 'someone@example.com',
+      isAdmin: false,
+      houses: [],
+      holidaySeason: null,
+    });
   });
 
   it('marks ADMIN_EMAILS users as admins', async () => {

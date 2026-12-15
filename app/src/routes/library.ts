@@ -1,8 +1,10 @@
 /**
  * Browsing the library (docs/PLAN.md section 7) and managing tags.
  *
- *   GET    /api/videos?houseId=&q=&tagIds=1,2&areaTypeId=&itemId=&houseAreaId=
+ *   GET    /api/videos?houseId=&q=&tagIds=1,2&tagKind=&areaTypeId=&itemId=&houseAreaId=
  *                     &status=all|inbox|sorted&sort=newest|oldest|title&limit=&offset=
+ *   GET    /api/houses/:houseId/area-video-counts?tagKind=&status=
+ *                     videos per visible room, by the same room rule as houseAreaId
  *   GET    /api/catalog?houseId=      area types, items and the tags usable in a house
  *   POST   /api/tags                  {name, kind?, houseId?}
  *   PATCH  /api/tags/:tagId           {name?, kind?}
@@ -19,12 +21,12 @@ import { assertCan, type Principal } from '../auth/policy.js';
 import type { Database, TagKind } from '../db/schema.js';
 import { ConflictError, NotFoundError, ValidationError } from '../http/errors.js';
 import { requireHouse, requireScope } from '../houses/access.js';
-import { searchVideos, type SearchSort } from '../videos/search.js';
+import { countVideosByHouseArea, searchVideos, type SearchSort } from '../videos/search.js';
 import { ID } from './schemas.js';
 
 type Db = Kysely<Database>;
 
-const TAG_KINDS = ['task', 'skill', 'topic', 'trade', 'tools', 'other'] as const;
+export const TAG_KINDS = ['task', 'skill', 'topic', 'trade', 'tools', 'holiday', 'other'] as const;
 const TAG_NAME = { type: 'string', minLength: 1, maxLength: 128 } as const;
 const ER_DUP_ENTRY = 'ER_DUP_ENTRY';
 
@@ -85,6 +87,7 @@ interface VideoQuery {
   houseId?: number;
   q?: string;
   tagIds?: string;
+  tagKind?: TagKind;
   areaTypeId?: number;
   itemId?: number;
   houseAreaId?: number;
@@ -106,6 +109,7 @@ export const libraryRoutes: FastifyPluginCallback<{ db: Db }> = (app, { db }, do
             houseId: ID,
             q: { type: 'string', maxLength: 200 },
             tagIds: { type: 'string', pattern: '^[1-9][0-9]{0,9}(,[1-9][0-9]{0,9}){0,19}$' },
+            tagKind: { type: 'string', enum: TAG_KINDS },
             areaTypeId: ID,
             itemId: ID,
             houseAreaId: ID,
@@ -129,10 +133,47 @@ export const libraryRoutes: FastifyPluginCallback<{ db: Db }> = (app, { db }, do
         limit: query.limit,
         offset: query.offset,
         ...(query.q === undefined ? {} : { q: query.q }),
+        ...(query.tagKind === undefined ? {} : { tagKind: query.tagKind }),
         ...(query.areaTypeId === undefined ? {} : { areaTypeId: query.areaTypeId }),
         ...(query.itemId === undefined ? {} : { itemId: query.itemId }),
         ...(query.houseAreaId === undefined ? {} : { houseAreaId: query.houseAreaId }),
       });
+    },
+  );
+
+  app.get<{
+    Params: { houseId: number };
+    Querystring: { tagKind?: TagKind; status: 'all' | 'inbox' | 'sorted' };
+  }>(
+    '/api/houses/:houseId/area-video-counts',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['houseId'],
+          additionalProperties: false,
+          properties: { houseId: ID },
+        },
+        querystring: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            tagKind: { type: 'string', enum: TAG_KINDS },
+            status: { type: 'string', enum: ['all', 'inbox', 'sorted'], default: 'all' },
+          },
+        },
+      },
+    },
+    async (request) => {
+      const { houseId } = request.params;
+      await requireHouse(db, request.principal, houseId, 'house.view');
+      const { tagKind, status } = request.query;
+      const counts = await countVideosByHouseArea(db, houseId, {
+        tagIds: [],
+        status,
+        ...(tagKind === undefined ? {} : { tagKind }),
+      });
+      return { counts };
     },
   );
 

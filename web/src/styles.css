@@ -597,3 +597,53 @@ main.model-page {
 .grid.compact {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* Holiday decorations */
+:root {
+  --festive: #b8860b;
+  --festive-bg: #fff4d6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --festive: #f2c230;
+    --festive-bg: #3d3210;
+  }
+}
+
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.chip-group-label {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-right: 0.25rem;
+}
+
+.chip-toggle.festive[aria-pressed='true'],
+.decorations-toggle[aria-pressed='true'] {
+  background: var(--festive-bg);
+  border-color: var(--festive);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.menu-count {
+  float: right;
+  min-width: 1.5rem;
+  text-align: center;
+  border-radius: 999px;
+  background: var(--festive-bg);
+  font-size: 0.8rem;
+}
+
+.badge.festive {
+  background: var(--festive-bg);
+  border-left: 3px solid var(--festive);
+  padding: 0.25rem 0.5rem;
+}

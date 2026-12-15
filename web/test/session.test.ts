@@ -31,7 +31,7 @@ describe('chooseHouse', () => {
 });
 
 function session(isAdmin: boolean, house: HouseSummary | null): Session {
-  return { me: { email: 'a@b.co', isAdmin, houses: [] }, houses, house };
+  return { me: { email: 'a@b.co', isAdmin, houses: [], holidaySeason: null }, houses, house };
 }
 
 describe('canEditVideo', () => {

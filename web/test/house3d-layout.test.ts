@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  LIGHT_SPACING,
   ZONES,
   center,
+  decorationLights,
   layoutHouse,
   overlayRoutes,
   splitBox,
@@ -189,5 +191,65 @@ describe('viewFor', () => {
     expect(viewFor(yard, 'basement')).toBe('outside');
     expect(viewFor(basement, 'outside')).toBe('basement');
     expect(center(basement.box).y).toBeLessThan(0);
+  });
+});
+
+describe('decorationLights', () => {
+  it('hangs lights on the roof eaves, the front walls, the deck and the main-floor rooms', () => {
+    const layout = layoutHouse(seededHouse());
+    const strings = decorationLights(layout);
+    const zoneOf = (areaId: number) => layout.areas.find((a) => a.area.id === areaId)!.zone;
+    const zones = new Set(strings.map((s) => zoneOf(s.areaId)));
+    expect(zones).toEqual(
+      new Set([
+        'roof',
+        'walls',
+        'deck',
+        'kitchen',
+        'bathroom',
+        'bedroom',
+        'living-room',
+        'laundry',
+        'garage',
+      ]),
+    );
+    // No lights in the basement, attic, yard, driveway, foundation or shed.
+    for (const zone of ['basement', 'attic', 'yard', 'driveway', 'foundation', 'shed'] as const) {
+      expect(zones.has(zone)).toBe(false);
+    }
+  });
+
+  it('runs the roof strings along both eaves, end to end, with even spacing', () => {
+    const layout = layoutHouse(seededHouse());
+    const roof = layout.areas.find((a) => a.zone === 'roof')!;
+    const { bulbs } = decorationLights(layout).find((s) => s.areaId === roof.area.id)!;
+    const front = bulbs.filter((b) => b.z === roof.box.max.z);
+    const back = bulbs.filter((b) => b.z === roof.box.min.z);
+    expect(front.length + back.length).toBe(bulbs.length);
+    expect(front[0]!.x).toBeCloseTo(roof.box.min.x);
+    expect(front.at(-1)!.x).toBeCloseTo(roof.box.max.x);
+    const gap = front[1]!.x - front[0]!.x;
+    expect(gap).toBeLessThanOrEqual(LIGHT_SPACING + 1e-9);
+    expect(gap).toBeGreaterThan(LIGHT_SPACING * 0.8);
+    expect(bulbs.every((b) => Math.abs(b.y - (roof.box.min.y - 0.05)) < 1e-9)).toBe(true);
+  });
+
+  it("puts a room's string on top of its front cutaway wall", () => {
+    const layout = layoutHouse(seededHouse());
+    const kitchen = layout.areas.find((a) => a.zone === 'kitchen')!;
+    const { bulbs } = decorationLights(layout).find((s) => s.areaId === kitchen.area.id)!;
+    expect(bulbs.every((b) => b.z === kitchen.box.max.z)).toBe(true);
+    expect(bulbs[0]!.y).toBeCloseTo(kitchen.box.min.y + 0.1 + kitchen.spec.wallHeight + 0.05);
+  });
+
+  it('follows the house: hidden areas get no lights', () => {
+    const house = seededHouse();
+    house.areas = house.areas.map((a) => (a.zone === 'deck' ? { ...a, hidden: true } : a));
+    const layout = layoutHouse(house);
+    expect(
+      decorationLights(layout).some(
+        (s) => s.areaId === house.areas.find((a) => a.zone === 'deck')!.id,
+      ),
+    ).toBe(false);
   });
 });

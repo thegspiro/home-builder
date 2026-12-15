@@ -187,6 +187,79 @@ describe('library: search, catalog and tags', () => {
       expect((await search(VIEWER, 'status=sorted')).total).toBe(2);
     });
 
+    it('filters by tag kind: any holiday tag, shared or the house’s own', async () => {
+      await video('aaaaaaaaaaa', 'Hanging roof lights', {
+        tags: ['christmas'],
+        areas: ['roof-gutters'],
+      });
+      await video('bbbbbbbbbbb', 'Porch pumpkins', { tags: ['halloween', 'beginner'] });
+      await video('ccccccccccc', 'Gutter cleaning', {
+        tags: ['maintenance'],
+        areas: ['roof-gutters'],
+      });
+      const ours = await video('ddddddddddd', 'Our lights timer', { house: houseId });
+      const diwali = (
+        await client.as(OWNER)('POST', '/api/tags', { name: 'Diwali', kind: 'holiday', houseId })
+      ).json<{ id: number }>().id;
+      await db.insertInto('video_tags').values({ video_id: ours, tag_id: diwali }).execute();
+
+      expect(titles(await search(VIEWER, 'tagKind=holiday&sort=title'))).toEqual([
+        'Hanging roof lights',
+        'Porch pumpkins',
+      ]);
+      expect(titles(await search(VIEWER, `houseId=${houseId}&tagKind=holiday&sort=title`))).toEqual(
+        ['Hanging roof lights', 'Our lights timer', 'Porch pumpkins'],
+      );
+      // Combines with the room rule and the other filters.
+      expect(
+        titles(
+          await search(
+            VIEWER,
+            `houseId=${houseId}&houseAreaId=${areaId('roof-gutters')}&tagKind=holiday`,
+          ),
+        ),
+      ).toEqual(['Hanging roof lights']);
+      expect(titles(await search(VIEWER, `tagKind=holiday&tagIds=${id.tag['beginner']}`))).toEqual([
+        'Porch pumpkins',
+      ]);
+      // Another house never sees this house's private holiday videos.
+      expect((await search(STRANGER, `houseId=${otherHouseId}&tagKind=holiday`)).total).toBe(2);
+      const bad = await client.as(VIEWER)('GET', '/api/videos?tagKind=festive');
+      expect(bad.statusCode).toBe(400);
+    });
+
+    it('counts each room’s videos, optionally by tag kind, for house members only', async () => {
+      await video('aaaaaaaaaaa', 'Hanging roof lights', {
+        tags: ['christmas'],
+        areas: ['roof-gutters'],
+      });
+      await video('bbbbbbbbbbb', 'Gutter cleaning', { areas: ['roof-gutters'] });
+      await video('ccccccccccc', 'Smart plugs for tree lights', {
+        tags: ['holiday-decorating'],
+        items: ['outlets-switches'],
+      });
+
+      const counts = async (as: string, query = '') => {
+        const res = await client.as(as)('GET', `/api/houses/${houseId}/area-video-counts${query}`);
+        return res;
+      };
+      const all = (await counts(VIEWER)).json<{ counts: Record<string, number> }>().counts;
+      expect(all[areaId('roof-gutters')]).toBe(2);
+      expect(all[areaId('kitchen')]).toBe(1); // whole-house outlets count in every room
+      expect(all[areaId('yard')]).toBe(0);
+
+      const holiday = (await counts(VIEWER, '?tagKind=holiday')).json<{
+        counts: Record<string, number>;
+      }>().counts;
+      expect(holiday[areaId('roof-gutters')]).toBe(1);
+      expect(holiday[areaId('kitchen')]).toBe(1);
+      expect(holiday[areaId('driveway')]).toBe(0);
+      expect(Object.keys(holiday)).toHaveLength(house.areas.filter((a) => !a.hidden).length);
+
+      expect((await counts(STRANGER)).statusCode).toBe(404);
+      expect((await counts(VIEWER, '?tagKind=festive')).statusCode).toBe(400);
+    });
+
     it('finds a room’s videos through its type, placed items, direct links and whole-house items', async () => {
       await video('aaaaaaaaaaa', 'Garage door springs', { areas: ['garage'] });
       await video('bbbbbbbbbbb', 'Panel upgrade', { items: ['electrical-panel'] });

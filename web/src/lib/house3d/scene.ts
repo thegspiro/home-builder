@@ -15,9 +15,11 @@ import {
   Line,
   LineBasicMaterial,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
   Scene,
+  SphereGeometry,
   Vector3,
   type Object3D,
   type Raycaster,
@@ -25,6 +27,7 @@ import {
 import {
   FLOOR_THICKNESS,
   OVERLAYS,
+  decorationLights,
   center,
   overlayRoutes,
   type AreaLayout,
@@ -53,7 +56,12 @@ const COLORS = {
   window: 0x2f4b63,
   item: 0x8a5a3c,
   highlight: 0xf08a4b,
+  /** Rooms that have holiday videos, in decorations mode. */
+  festive: 0xf2c230,
 } as const;
+
+/** Bulb colours for the holiday lights, repeating along each string. */
+const BULB_COLORS = [0xe5322d, 0x2fa84f, 0xf2c230, 0x2f7fd8] as const;
 
 const SYSTEM_COLORS: Record<OverlaySystem, number> = {
   electrical: 0xf2c230,
@@ -205,7 +213,12 @@ export class HouseScene {
   private readonly overlays = new Map<OverlaySystem, Group>();
   private readonly pickables: Mesh[] = [];
   private readonly ground: Mesh;
+  private readonly lightStrings: Group[] = [];
   private view: View = 'main';
+  private decorations = false;
+  private festive: ReadonlySet<number> = new Set();
+  private lastHover: number | null = null;
+  private lastSelected: PickResult | null = null;
 
   constructor(readonly layout: HouseLayout) {
     this.scene.background = new Color(0xdfe7ee);
@@ -241,6 +254,24 @@ export class HouseScene {
       };
       entry.group.add(mesh);
       this.pickables.push(mesh);
+    }
+
+    // Holiday lights: hidden until decorations mode; each string belongs to its area's
+    // group, so it shows and hides with that area's level. Not pickable.
+    const bulb = new SphereGeometry(0.07, 8, 6);
+    const bulbMaterials = BULB_COLORS.map((color) => new MeshBasicMaterial({ color }));
+    for (const string of decorationLights(layout)) {
+      const entry = this.areas.get(string.areaId);
+      if (!entry) continue;
+      const group = new Group();
+      group.visible = false;
+      string.bulbs.forEach((p, i) => {
+        const mesh = new Mesh(bulb, bulbMaterials[i % bulbMaterials.length]);
+        mesh.position.set(p.x, p.y, p.z);
+        group.add(mesh);
+      });
+      entry.group.add(group);
+      this.lightStrings.push(group);
     }
 
     for (const overlay of OVERLAYS) {
@@ -317,13 +348,38 @@ export class HouseScene {
     return this.overlays.get(system)?.children.length ?? 0;
   }
 
+  /**
+   * Decorations mode: shows the holiday lights and tints the `festive` areas (those
+   * with holiday videos) gold. Off: no lights, no tint.
+   */
+  setDecorations(on: boolean, festive: ReadonlySet<number> = new Set()): void {
+    this.decorations = on;
+    this.festive = on ? festive : new Set();
+    for (const group of this.lightStrings) group.visible = on;
+    this.highlight(this.lastHover, this.lastSelected);
+  }
+
+  get decorationsOn(): boolean {
+    return this.decorations;
+  }
+
+  lightBulbCount(): number {
+    return this.lightStrings.reduce((n, g) => n + g.children.length, 0);
+  }
+
   /** Tints the hovered and selected areas (and the selected item). */
   highlight(hoverAreaId: number | null, selected: PickResult | null): void {
+    this.lastHover = hoverAreaId;
+    this.lastSelected = selected;
     const accent = new Color(COLORS.highlight);
+    const festive = new Color(COLORS.festive);
     for (const [id, entry] of this.areas) {
       const strength =
         selected?.kind === 'area' && selected.areaId === id ? 0.45 : hoverAreaId === id ? 0.25 : 0;
-      for (const m of entry.materials) m.emissive.copy(accent).multiplyScalar(strength);
+      for (const m of entry.materials) {
+        if (strength === 0 && this.festive.has(id)) m.emissive.copy(festive).multiplyScalar(0.3);
+        else m.emissive.copy(accent).multiplyScalar(strength);
+      }
     }
     for (const [key, material] of this.itemMaterials) {
       const on = selected?.kind === 'item' && key === `${selected.areaId}:${selected.itemId}`;

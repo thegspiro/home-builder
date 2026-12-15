@@ -23,6 +23,7 @@ describe('GET /api/me and /healthz against MySQL', () => {
         publicOrigin: 'https://videos.example.com',
         adminEmails: new Set(),
         logLevel: 'silent',
+        holidaySeason: { start: '11-15', end: '01-05' },
       },
       db,
       verifyAccess: createAccessVerifier(TEST_ACCESS, tokens.keySet),
@@ -82,6 +83,11 @@ describe('GET /api/me and /healthz against MySQL', () => {
       url: '/api/me',
       headers: { 'cf-access-jwt-assertion': await tokens.sign({ email: 'new@example.com' }) },
     });
-    expect(res.json()).toEqual({ email: 'new@example.com', isAdmin: false, houses: [] });
+    expect(res.json()).toEqual({
+      email: 'new@example.com',
+      isAdmin: false,
+      houses: [],
+      holidaySeason: { start: '11-15', end: '01-05' },
+    });
   });
 });

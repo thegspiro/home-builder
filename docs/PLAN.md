@@ -167,6 +167,10 @@ house-delete API does this in one transaction).
   - *Topic:* safety, code & permits, energy efficiency, cost saving, water damage, mold, pests, weatherproofing, storm prep
   - *Trade:* carpentry, painting, tiling, flooring, concrete, roofing, plumbing, electrical, HVAC, drywall, landscaping, welding
   - *Tools:* hand tools, power tools, measuring, tool maintenance
+  - *Holiday* (migration 0004): holiday decorating, Christmas, Halloween,
+    Thanksgiving, Easter, 4th of July. Keyword rules for each holiday's name (and
+    "xmas", "holiday lights", "holiday decorations", "holiday decorating") suggest
+    them on import. Houses can add their own holiday tags.
 
 A new house gets one house area per visible area type, plus the default item
 placements, which owners and editors can then change.
@@ -242,6 +246,23 @@ basement. Each level shows only the zones drawn at that height, so nothing
 blocks the rooms you want to click. The page is `model.html`. The selection and
 level are kept in the URL (`?select=area:12&view=main`), so links open the same
 room.
+
+**Holiday decorations**: the same house, showing only holiday videos (videos
+with any tag of kind *holiday*).
+- **3D house:** a **Holiday decorations** toggle lists only holiday videos for
+  each room, item or system. It also hangs strings of lights on the model
+  (roof eaves, the front walls, the porch and the main-floor rooms' front
+  walls), tints the rooms that have holiday videos gold, and shows each room's
+  count in the area list. It works without WebGL too.
+- **Season:** the toggle is on by default during the holiday season,
+  `HOLIDAY_SEASON` on the app (default `11-15/01-05`, `off` to disable), judged
+  by the viewer's own date. A link can fix it with `?decor=on|off`.
+- **Search:** a *Holidays* chip group with **Any holiday** (`?holiday=1`) and
+  each holiday tag.
+- **List:** **Any holiday** and the holiday tags in the tag filter.
+- **API:** `GET /api/videos?tagKind=holiday`;
+  `GET /api/houses/:id/area-video-counts?tagKind=holiday` gives per-room
+  counts; `/api/me` returns `holidaySeason`.
 
 **House settings** (owner/editor): rename, hide or add areas; choose the room
 each item is in; manage members (owner only); house tags; add private videos.

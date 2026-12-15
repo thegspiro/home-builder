@@ -2,11 +2,16 @@
  * 3D house: a cutaway model of the selected house. Click a room, an item or a system
  * to see its videos. The area list beside the model does the same with a keyboard, and
  * is all there is when the browser has no WebGL.
+ *
+ * Decorations mode (?decor=on|off; on by default during the holiday season) keeps the
+ * same house but lists only holiday-tagged videos, hangs lights on the model and tints
+ * the rooms that have such videos.
  */
 import '../styles.css';
 import { api, query } from '../lib/api';
 import { byId, h, replaceChildren } from '../lib/dom';
 import { pluralize } from '../lib/format';
+import { HOLIDAY_KIND, decorationsOn } from '../lib/holiday';
 import { errorMessage, notify, startPage } from '../lib/page';
 import { videoCard } from '../lib/player';
 import { canEditHouse, type Session } from '../lib/session';
@@ -74,6 +79,12 @@ async function run(session: Session): Promise<void> {
   const systems = catalog.areaTypes.filter((type) => type.category === 'system');
   const wholeHouse = house.items.filter((item) => item.wholeHouse && !item.hidden);
   const overlayOn = new Set<OverlaySystem>();
+  const startUrl = new URL(window.location.href);
+  const decorParam = startUrl.searchParams.get('decor');
+  let decorations = decorationsOn(decorParam, session.me.holidaySeason, new Date());
+  /** Written to the URL only once chosen (by a link or the toggle), not for the default. */
+  let decorChosen = decorParam === 'on' || decorParam === 'off';
+  let holidayCounts: Record<string, number> | null = null;
 
   let selection: Selection | null = null;
   const model = startView(viewport, layout, (pick) =>
@@ -151,16 +162,41 @@ async function run(session: Session): Promise<void> {
       h('button', { type: 'button', on: { click: () => model.resetCamera() } }, 'Reset camera'),
     );
   }
+  // Works without WebGL too: it changes which videos are listed.
+  const decorButton = h(
+    'button',
+    {
+      type: 'button',
+      class: 'decorations-toggle',
+      'aria-pressed': 'false',
+      on: {
+        click: () => {
+          decorChosen = true;
+          void setDecorations(!decorations).catch(reportError);
+        },
+      },
+    },
+    'Holiday decorations',
+  );
+  toolbar.append(decorButton);
 
   // --- Area menu ------------------------------------------------------------------------
 
   const menuButtons = new Map<string, HTMLButtonElement>();
+  /** Per-room count of holiday videos, shown in decorations mode. */
+  const areaBadges = new Map<number, HTMLElement>();
 
   function menuButton(label: string, target: Selection): HTMLLIElement {
+    let badge: HTMLElement | null = null;
+    if (target.kind === 'area') {
+      badge = h('span', { class: 'menu-count', hidden: true });
+      areaBadges.set(target.areaId, badge);
+    }
     const button = h(
       'button',
       { type: 'button', class: 'menu-item', on: { click: () => select(target) } },
       label,
+      badge,
     );
     menuButtons.set(formatSelection(target), button);
     return h('li', {}, button);
@@ -204,14 +240,15 @@ async function run(session: Session): Promise<void> {
 
   let generation = 0;
 
-  function videoFilter(target: Selection): Record<string, number> {
+  function videoFilter(target: Selection): Record<string, number | string> {
+    const kind: Record<string, string> = decorations ? { tagKind: HOLIDAY_KIND } : {};
     switch (target.kind) {
       case 'area':
-        return { houseAreaId: target.areaId };
+        return { houseAreaId: target.areaId, ...kind };
       case 'item':
-        return { itemId: target.itemId };
+        return { itemId: target.itemId, ...kind };
       case 'system':
-        return { areaTypeId: target.areaTypeId };
+        return { areaTypeId: target.areaTypeId, ...kind };
     }
   }
 
@@ -335,7 +372,8 @@ async function run(session: Session): Promise<void> {
     if (current !== generation) return; // another selection was made meanwhile
     for (const video of page.videos) list.append(videoCard(video));
     const shown = offset + page.videos.length;
-    count.textContent = page.total === 0 ? 'No videos here yet.' : pluralize(page.total, 'video');
+    const noun = decorations ? 'holiday video' : 'video';
+    count.textContent = page.total === 0 ? `No ${noun}s here yet.` : pluralize(page.total, noun);
     more.hidden = shown >= page.total;
     more.onclick = () => void loadVideos(target, list, count, more, shown).catch(reportError);
   }
@@ -364,7 +402,10 @@ async function run(session: Session): Promise<void> {
     const count = h('p', { class: 'muted' }, 'Loading videos…');
     const list = h('div', { class: 'grid compact' });
     const more = h('button', { type: 'button', hidden: true }, 'Show more');
-    replaceChildren(panel, ...content, count, list, h('div', { class: 'pager' }, more));
+    const mode = decorations
+      ? h('p', { class: 'badge festive' }, 'Holiday decorations: showing holiday videos only')
+      : null;
+    replaceChildren(panel, ...content, mode, count, list, h('div', { class: 'pager' }, more));
     void loadVideos(selection, list, count, more, 0).catch(reportError);
   }
 
@@ -373,7 +414,49 @@ async function run(session: Session): Promise<void> {
     if (selection) url.searchParams.set('select', formatSelection(selection));
     else url.searchParams.delete('select');
     if (model) url.searchParams.set('view', model.view);
+    if (decorChosen) url.searchParams.set('decor', decorations ? 'on' : 'off');
+    else url.searchParams.delete('decor');
     window.history.replaceState(null, '', url);
+  }
+
+  function showCounts(): void {
+    for (const [areaId, badge] of areaBadges) {
+      const n = holidayCounts?.[String(areaId)] ?? 0;
+      badge.hidden = !decorations || holidayCounts === null;
+      badge.textContent = ` ${n}`;
+      badge.setAttribute('title', pluralize(n, 'holiday video'));
+    }
+  }
+
+  async function setDecorations(on: boolean): Promise<void> {
+    decorations = on;
+    decorButton.setAttribute('aria-pressed', on ? 'true' : 'false');
+    document.body.classList.toggle('decorations', on);
+    model?.setDecorations(on);
+    showCounts();
+    renderPanel();
+    writeUrl();
+    if (!on || holidayCounts !== null) {
+      if (on) applyFestive();
+      return;
+    }
+    const result = await api<{ counts: Record<string, number> }>(
+      'GET',
+      `/api/houses/${house.id}/area-video-counts${query({ tagKind: HOLIDAY_KIND })}`,
+    );
+    holidayCounts = result.counts;
+    if (decorations) applyFestive();
+  }
+
+  /** Tints the rooms that have holiday videos, and shows their counts. */
+  function applyFestive(): void {
+    const festive = new Set(
+      Object.entries(holidayCounts ?? {})
+        .filter(([, n]) => n > 0)
+        .map(([id]) => Number(id)),
+    );
+    model?.setDecorations(true, festive);
+    showCounts();
   }
 
   function select(target: Selection | null): void {
@@ -411,9 +494,9 @@ async function run(session: Session): Promise<void> {
     writeUrl();
   }
 
-  const url = new URL(window.location.href);
-  showView(parseView(url.searchParams.get('view')) ?? 'main');
-  select(parseSelection(url.searchParams.get('select')));
+  showView(parseView(startUrl.searchParams.get('view')) ?? 'main');
+  select(parseSelection(startUrl.searchParams.get('select')));
+  if (decorations) void setDecorations(true).catch(reportError);
 }
 
 void startPage('/model.html', run);

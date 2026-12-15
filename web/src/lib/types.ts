@@ -1,11 +1,18 @@
 /** Shapes returned by the API (see app/src/routes). */
 export type HouseRole = 'owner' | 'editor' | 'viewer';
-export type TagKind = 'task' | 'skill' | 'topic' | 'trade' | 'tools' | 'other';
+export type TagKind = 'task' | 'skill' | 'topic' | 'trade' | 'tools' | 'holiday' | 'other';
+
+/** Days of the year ("MM-DD") when the 3D house opens in decorations mode. */
+export interface HolidaySeason {
+  start: string;
+  end: string;
+}
 
 export interface Me {
   email: string;
   isAdmin: boolean;
   houses: { id: number; name: string; role: HouseRole }[];
+  holidaySeason: HolidaySeason | null;
 }
 
 export interface HouseSummary {
