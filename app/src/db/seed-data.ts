@@ -288,3 +288,30 @@ export const TAGS: readonly TagSeed[] = [
   { slug: 'measuring', name: 'Measuring', kind: 'tools' },
   { slug: 'tool-maintenance', name: 'Tool maintenance', kind: 'tools' },
 ];
+
+/**
+ * Holiday decorating (migration 0004). Kept apart from TAGS because the "holiday" kind
+ * only exists from 0004 on; 0002 must still seed a database that doesn't have it yet.
+ */
+export const HOLIDAY_TAGS: readonly TagSeed[] = [
+  { slug: 'holiday-decorating', name: 'Holiday decorating', kind: 'holiday' },
+  { slug: 'christmas', name: 'Christmas', kind: 'holiday' },
+  { slug: 'halloween', name: 'Halloween', kind: 'holiday' },
+  { slug: 'thanksgiving', name: 'Thanksgiving', kind: 'holiday' },
+  { slug: 'easter', name: 'Easter', kind: 'holiday' },
+  { slug: 'fourth-of-july', name: '4th of July', kind: 'holiday' },
+];
+
+/** Keyword rules that suggest the holiday tags on import (editable in Admin). */
+export const HOLIDAY_RULES: readonly { phrase: string; tag: string }[] = [
+  { phrase: 'christmas', tag: 'christmas' },
+  { phrase: 'xmas', tag: 'christmas' },
+  { phrase: 'halloween', tag: 'halloween' },
+  { phrase: 'thanksgiving', tag: 'thanksgiving' },
+  { phrase: 'easter', tag: 'easter' },
+  { phrase: '4th of july', tag: 'fourth-of-july' },
+  { phrase: 'fourth of july', tag: 'fourth-of-july' },
+  { phrase: 'holiday lights', tag: 'holiday-decorating' },
+  { phrase: 'holiday decorations', tag: 'holiday-decorating' },
+  { phrase: 'holiday decorating', tag: 'holiday-decorating' },
+];

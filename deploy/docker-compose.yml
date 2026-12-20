@@ -64,6 +64,7 @@ services:
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD in .env}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       TZ: ${TZ:-UTC}
+      HOLIDAY_SEASON: ${HOLIDAY_SEASON:-}
     read_only: true
     tmpfs:
       - /tmp

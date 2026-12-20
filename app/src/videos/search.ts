@@ -9,7 +9,7 @@
  * directly to X. Whole-house items count for every interior area.
  */
 import { sql, type Expression, type ExpressionBuilder, type Kysely, type SqlBool } from 'kysely';
-import type { Database, ReviewStatus } from '../db/schema.js';
+import type { Database, ReviewStatus, TagKind } from '../db/schema.js';
 import { ValidationError } from '../http/errors.js';
 import { toVideoViews, type VideoView } from './view.js';
 
@@ -19,6 +19,8 @@ export interface SearchParams {
   houseId: number | null;
   q?: string;
   tagIds: number[];
+  /** Only videos with at least one tag of this kind, e.g. "holiday" for decorations. */
+  tagKind?: TagKind;
   areaTypeId?: number;
   itemId?: number;
   houseAreaId?: number;
@@ -177,21 +179,27 @@ function inHouseArea(
   return eb.or(branches);
 }
 
-export async function searchVideos(
+type FilterParams = Omit<SearchParams, 'sort' | 'limit' | 'offset'>;
+
+/** Checks that houseAreaId belongs to the house; returns its zone. */
+async function houseAreaZone(
   db: Kysely<Database>,
-  params: SearchParams,
-): Promise<SearchResult> {
-  let area: { zone: string } | undefined;
-  if (params.houseAreaId !== undefined) {
-    if (params.houseId === null) throw new ValidationError('houseAreaId needs a houseId');
-    area = await db
-      .selectFrom('house_areas')
-      .select('zone')
-      .where('id', '=', params.houseAreaId)
-      .where('house_id', '=', params.houseId)
-      .executeTakeFirst();
-    if (!area) throw new ValidationError('That area does not belong to this house');
-  }
+  houseId: number | null,
+  houseAreaId: number,
+): Promise<string> {
+  if (houseId === null) throw new ValidationError('houseAreaId needs a houseId');
+  const area = await db
+    .selectFrom('house_areas')
+    .select('zone')
+    .where('id', '=', houseAreaId)
+    .where('house_id', '=', houseId)
+    .executeTakeFirst();
+  if (!area) throw new ValidationError('That area does not belong to this house');
+  return area.zone;
+}
+
+/** The videos matching every filter, before selecting columns, sorting or paging. */
+function filteredVideos(db: Kysely<Database>, params: FilterParams, areaZone: string | null) {
   const { fullText, shortWords } = parseQuery(params.q);
 
   let query = db
@@ -249,11 +257,41 @@ export async function searchVideos(
       ),
     );
   }
-  if (area && params.houseId !== null && params.houseAreaId !== undefined) {
+  if (params.tagKind !== undefined) {
+    const { tagKind, houseId } = params;
+    query = query.where((qb) =>
+      qb.exists(
+        qb
+          .selectFrom('video_tags as vk')
+          .innerJoin('tags as tk', 'tk.id', 'vk.tag_id')
+          .select(sql.lit(1).as('one'))
+          .whereRef('vk.video_id', '=', 'videos.id')
+          .where('tk.kind', '=', tagKind)
+          .where((eb) =>
+            houseId === null
+              ? eb('tk.house_id', 'is', null)
+              : eb.or([eb('tk.house_id', 'is', null), eb('tk.house_id', '=', houseId)]),
+          ),
+      ),
+    );
+  }
+  if (areaZone !== null && params.houseId !== null && params.houseAreaId !== undefined) {
     const { houseId, houseAreaId } = params;
-    const interior = (INTERIOR_ZONES as readonly string[]).includes(area.zone);
+    const interior = (INTERIOR_ZONES as readonly string[]).includes(areaZone);
     query = query.where((eb) => inHouseArea(eb, houseId, houseAreaId, interior));
   }
+  return query;
+}
+
+export async function searchVideos(
+  db: Kysely<Database>,
+  params: SearchParams,
+): Promise<SearchResult> {
+  const zone =
+    params.houseAreaId === undefined
+      ? null
+      : await houseAreaZone(db, params.houseId, params.houseAreaId);
+  const query = filteredVideos(db, params, zone);
 
   const totalRow = await query.select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirst();
   let page = query.select([
@@ -285,4 +323,30 @@ export async function searchVideos(
   }
   const rows = await page.limit(params.limit).offset(params.offset).execute();
   return { total: Number(totalRow?.n ?? 0), videos: await toVideoViews(db, rows) };
+}
+
+/**
+ * How many videos each visible area of a house has, applying the same room rule and
+ * filters as searchVideos (houseAreaId is ignored: every area is counted).
+ */
+export async function countVideosByHouseArea(
+  db: Kysely<Database>,
+  houseId: number,
+  filters: Omit<FilterParams, 'houseId' | 'houseAreaId'>,
+): Promise<Record<number, number>> {
+  const areas = await db
+    .selectFrom('house_areas')
+    .select(['id', 'zone'])
+    .where('house_id', '=', houseId)
+    .where('hidden', '=', 0)
+    .orderBy('id')
+    .execute();
+  const counts: Record<number, number> = {};
+  for (const area of areas) {
+    const row = await filteredVideos(db, { ...filters, houseId, houseAreaId: area.id }, area.zone)
+      .select((eb) => eb.fn.countAll<number>().as('n'))
+      .executeTakeFirst();
+    counts[area.id] = Number(row?.n ?? 0);
+  }
+  return counts;
 }

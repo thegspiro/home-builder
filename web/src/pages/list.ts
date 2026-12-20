@@ -4,6 +4,7 @@ import { api, query } from '../lib/api';
 import { classificationEditor } from '../lib/classify';
 import { byId, h, replaceChildren } from '../lib/dom';
 import { areaParams } from '../lib/filters';
+import { HOLIDAY_KIND, splitHolidayTags } from '../lib/holiday';
 import { formatDate, videoTitle } from '../lib/format';
 import { attempt, startPage } from '../lib/page';
 import { openPlayer } from '../lib/player';
@@ -34,10 +35,23 @@ async function run(session: Session): Promise<void> {
   const prev = byId<HTMLButtonElement>('prev');
   const next = byId<HTMLButtonElement>('next');
 
+  const { holiday, other } = splitHolidayTags(catalog.tags);
   replaceChildren(
     tagSelect,
     h('option', { value: '' }, 'Any tag'),
-    ...catalog.tags.map((t) => h('option', { value: String(t.id) }, t.name)),
+    holiday.length
+      ? h(
+          'optgroup',
+          { label: 'Holidays' },
+          h('option', { value: `kind:${HOLIDAY_KIND}` }, 'Any holiday'),
+          ...holiday.map((t) => h('option', { value: String(t.id) }, t.name)),
+        )
+      : null,
+    h(
+      'optgroup',
+      { label: 'Tags' },
+      ...other.map((t) => h('option', { value: String(t.id) }, t.name)),
+    ),
   );
   replaceChildren(
     areaSelect,
@@ -150,7 +164,10 @@ async function run(session: Session): Promise<void> {
     const params = {
       houseId,
       q: qInput.value.trim() || undefined,
-      tagIds: tagSelect.value || undefined,
+      // "kind:holiday" is the "Any holiday" choice; anything else is a tag ID.
+      ...(tagSelect.value.startsWith('kind:')
+        ? { tagKind: tagSelect.value.slice('kind:'.length) }
+        : { tagIds: tagSelect.value || undefined }),
       ...areaParams(areaSelect.value),
       status: statusSelect.value,
       sort: sortSelect.value,

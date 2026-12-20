@@ -340,3 +340,74 @@ export function overlayRoutes(layout: HouseLayout, system: OverlaySystem): Vec3[
 export function viewFor(placed: AreaLayout, current: View): View {
   return placed.spec.views.includes(current) ? current : (placed.spec.views[0] ?? current);
 }
+
+/** Largest distance between bulbs on a string of holiday lights. */
+export const LIGHT_SPACING = 0.5;
+
+/** Bulbs evenly spaced from `from` to `to`, both ends included. */
+function strand(from: Vec3, to: Vec3): Vec3[] {
+  const length = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+  // Round up, so bulbs are never further apart than LIGHT_SPACING.
+  const count = Math.max(2, Math.ceil(length / LIGHT_SPACING) + 1);
+  return Array.from({ length: count }, (_, i) => {
+    const t = i / (count - 1);
+    return {
+      x: from.x + (to.x - from.x) * t,
+      y: from.y + (to.y - from.y) * t,
+      z: from.z + (to.z - from.z) * t,
+    };
+  });
+}
+
+/**
+ * Where decorations mode hangs strings of lights, per area, so they show and hide with
+ * the area's level: along both roof eaves, the top of the outside walls' front, the
+ * edge of the deck, and the top of the front cutaway walls on the main floor.
+ */
+export function decorationLights(layout: HouseLayout): { areaId: number; bulbs: Vec3[] }[] {
+  const strings: { areaId: number; bulbs: Vec3[] }[] = [];
+  for (const placed of layout.areas) {
+    const { min, max } = placed.box;
+    let bulbs: Vec3[] = [];
+    switch (placed.zone) {
+      case 'roof':
+        bulbs = [
+          ...strand(
+            { x: min.x, y: min.y - 0.05, z: max.z },
+            { x: max.x, y: min.y - 0.05, z: max.z },
+          ),
+          ...strand(
+            { x: min.x, y: min.y - 0.05, z: min.z },
+            { x: max.x, y: min.y - 0.05, z: min.z },
+          ),
+        ];
+        break;
+      case 'walls':
+        bulbs = strand(
+          { x: min.x, y: max.y - 0.15, z: max.z + 0.08 },
+          { x: max.x, y: max.y - 0.15, z: max.z + 0.08 },
+        );
+        break;
+      case 'deck': {
+        const y = max.y + 0.05;
+        bulbs = [
+          ...strand({ x: min.x, y, z: min.z }, { x: min.x, y, z: max.z }),
+          ...strand({ x: min.x, y, z: max.z }, { x: max.x, y, z: max.z }),
+          ...strand({ x: min.x, y, z: min.z }, { x: max.x, y, z: min.z }),
+        ];
+        break;
+      }
+      default:
+        if (
+          placed.spec.style === 'room' &&
+          placed.spec.views.includes('main') &&
+          placed.zone !== 'shed'
+        ) {
+          const y = min.y + FLOOR_THICKNESS + placed.spec.wallHeight + 0.05;
+          bulbs = strand({ x: min.x, y, z: max.z }, { x: max.x, y, z: max.z });
+        }
+    }
+    if (bulbs.length > 0) strings.push({ areaId: placed.area.id, bulbs });
+  }
+  return strings;
+}

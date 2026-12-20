@@ -107,6 +107,7 @@ Fill in:
 | `CF_ACCESS_AUD` | The AUD tag from step 1. |
 | `ADMIN_EMAILS` | Your email (comma-separated for several). Admins edit the shared library and create houses. |
 | `DATABASE_PASSWORD`, `MYSQL_ROOT_PASSWORD` | The two generated values. |
+| `HOLIDAY_SEASON` | When the 3D house opens in holiday decorations mode, as `MM-DD/MM-DD` (default Nov 15 – Jan 5), or `off`. It can always be switched on the page. |
 | `APP_IMAGE_TAG` | The release to run. Keep the value from `.env.example` unless **Releases** on GitHub lists a newer one. |
 
 Leave `APPDATA_DIR` as `/mnt/user/appdata/home-builder` unless you put the

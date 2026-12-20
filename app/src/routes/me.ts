@@ -1,14 +1,20 @@
 import type { FastifyPluginCallback } from 'fastify';
 import type { Kysely } from 'kysely';
+import type { HolidaySeason } from '../config.js';
 import type { Database, HouseRole } from '../db/schema.js';
 
 export interface MeResponse {
   email: string;
   isAdmin: boolean;
   houses: { id: number; name: string; role: HouseRole }[];
+  /** When the 3D house opens in decorations mode (HOLIDAY_SEASON), or null if never. */
+  holidaySeason: HolidaySeason | null;
 }
 
-export const meRoutes: FastifyPluginCallback<{ db: Kysely<Database> }> = (app, { db }, done) => {
+export const meRoutes: FastifyPluginCallback<{
+  db: Kysely<Database>;
+  holidaySeason: HolidaySeason | null;
+}> = (app, { db, holidaySeason }, done) => {
   /** The signed-in user and the houses they belong to. */
   app.get('/api/me', async (request): Promise<MeResponse> => {
     const { email, isAdmin } = request.principal;
@@ -20,7 +26,7 @@ export const meRoutes: FastifyPluginCallback<{ db: Kysely<Database> }> = (app, {
       .orderBy('h.name')
       .orderBy('h.id')
       .execute();
-    return { email, isAdmin, houses };
+    return { email, isAdmin, houses, holidaySeason };
   });
   done();
 };

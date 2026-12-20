@@ -195,6 +195,12 @@ export class ModelView {
     this.requestRender();
   }
 
+  /** Decorations mode: holiday lights on, and `festive` areas tinted gold. */
+  setDecorations(on: boolean, festive?: ReadonlySet<number>): void {
+    this.house.setDecorations(on, festive);
+    this.requestRender();
+  }
+
   setOverlay(system: OverlaySystem, on: boolean): void {
     this.house.setOverlay(system, on);
     this.requestRender();
