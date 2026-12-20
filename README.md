@@ -32,7 +32,7 @@ npm run lint && npm run typecheck && npm run test:unit
 # Integration tests drop every table in the target database, so its name must contain "test".
 docker run -d --name hb-test-mysql -p 3306:3306 \
   -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=homebuilder_test \
-  -e MYSQL_USER=homebuilder -e MYSQL_PASSWORD=homebuilder mysql:8.4
+  -e MYSQL_USER=homebuilder -e MYSQL_PASSWORD=homebuilder mysql:8.4.13
 DATABASE_HOST=127.0.0.1 DATABASE_NAME=homebuilder_test \
 DATABASE_USER=homebuilder DATABASE_PASSWORD=homebuilder npm run test:integration
 ```
@@ -77,3 +77,17 @@ DATABASE_USER=homebuilder DATABASE_PASSWORD=homebuilder pytest tests/integration
 Migrations run automatically when the app starts. To run them by hand after
 `npm run build`: `npm run migrate` (apply) or `npm run migrate -- down`
 (roll back the latest one).
+
+## Releasing
+
+1. Merge the changes into `main`. CI publishes `latest` and `sha-…` images.
+2. On GitHub, open **Releases → Draft a new release**, create a tag such as
+   `v1.1.0` on `main`, and publish it. Pushing the same tag with `git push origin v1.1.0`
+   works too.
+3. CI runs the tests again and publishes both images as `1.1.0` and `1.1`.
+4. On the server, set `APP_IMAGE_TAG=1.1.0` in `.env` and update. The steps are
+   in the [Unraid guide](deploy/unraid/README.md#8-updating).
+
+Use [semantic versions](https://semver.org): bump the first number for a
+change that needs manual steps on the server, the second for new features, and
+the third for fixes.

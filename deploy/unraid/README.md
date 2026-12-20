@@ -47,7 +47,28 @@ In the Cloudflare Zero Trust dashboard:
    on that network already answers to `app`, use `home-builder-app-1:8080`
    instead.
 
-## 2. Put the files on the server
+Then, in the regular Cloudflare dashboard (not Zero Trust), add a
+**rate-limiting rule** for the same hostname. It stops a flood of requests at
+Cloudflare before it reaches your server.
+
+5. Open your domain, then **Security → WAF → Rate limiting rules → Create rule**.
+6. Set it up as follows:
+   - **Name:** `home-builder`.
+   - **If incoming requests match:** field *Hostname*, operator *equals*, value
+     `videos.example.com` (your hostname).
+   - **With the same characteristics:** *IP*.
+   - **When rate exceeds:** `100` requests per `10 seconds`.
+   - **Then take action:** *Block*, for the shortest duration offered.
+7. Deploy it.
+
+**Why these numbers:**
+- **It leaves normal use alone.** A page load is a few dozen requests at most,
+  so normal use, including the 3D house, stays far below the limit. If people
+  ever get blocked during normal use, raise the number.
+- **The free plan allows it.** It includes one rate-limiting rule with a
+  10-second period. Paid plans offer longer periods and more choices, which
+  this rule doesn't need.
+
 
 ```sh
 mkdir -p /mnt/user/appdata/home-builder
@@ -86,6 +107,7 @@ Fill in:
 | `CF_ACCESS_AUD` | The AUD tag from step 1. |
 | `ADMIN_EMAILS` | Your email (comma-separated for several). Admins edit the shared library and create houses. |
 | `DATABASE_PASSWORD`, `MYSQL_ROOT_PASSWORD` | The two generated values. |
+| `APP_IMAGE_TAG` | The release to run. Keep the value from `.env.example` unless **Releases** on GitHub lists a newer one. |
 
 Leave `APPDATA_DIR` as `/mnt/user/appdata/home-builder` unless you put the
 files elsewhere. Don't use `$` in any value.
@@ -178,16 +200,24 @@ backup.
 
 ## 8. Updating
 
+`APP_IMAGE_TAG` in `.env` says which release runs, e.g. `1.0.0`. New releases
+are listed under **Releases** on the GitHub repository. To update:
+
 ```sh
 cd /mnt/user/appdata/home-builder
+scripts/backup.sh -l pre-update
+nano .env              # set APP_IMAGE_TAG to the new release, e.g. 1.1.0
 docker compose pull
 docker compose up -d
 ```
 
-`latest` follows the main branch. To stay on a fixed version, set
-`APP_IMAGE_TAG` in `.env` to one of the `sha-…` tags listed on GHCR. To go
-back after a bad update, set the previous tag and restore the backup taken
-before the update. Database migrations only move forward on their own.
+To go back after a bad update, set the previous release again and restore the
+`pre-update` backup. Database migrations only move forward on their own.
+
+- **Other tags:** `latest` follows the main branch instead of releases, for
+  trying changes before they are released.
+- **MySQL:** pinned to an exact version in `docker-compose.yml`, so it only
+  changes when that file does.
 
 ## Troubleshooting
 

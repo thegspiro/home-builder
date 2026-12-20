@@ -149,3 +149,45 @@ def test_worker_reconnects_after_losing_its_connection(conn, db_config, tmp_path
     assert worker._conn is not first
     [job] = rows(conn, "SELECT status FROM import_jobs WHERE id = %s", (job_id,))
     assert job["status"] == "succeeded"
+
+
+def test_worker_clears_old_import_text_once_an_hour(conn, db_config, tmp_path) -> None:
+    old = enqueue_job(conn, "paste_import", {"text": "old"}, created_by="me@example.com")
+    conn.commit()
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE import_jobs SET status = 'succeeded', "
+            "finished_at = UTC_TIMESTAMP() - INTERVAL 40 DAY WHERE id = %s",
+            (old,),
+        )
+    conn.commit()
+    worker = make_worker(db_config, tmp_path, ok_services())
+    assert worker.tick() is False
+    assert rows(conn, "SELECT payload FROM import_jobs WHERE id = %s", (old,)) == [
+        {"payload": "{}"}
+    ]
+
+    # Within the hour, the next tick doesn't run the cleanup again.
+    with conn.cursor() as cur:
+        cur.execute("UPDATE import_jobs SET payload = JSON_OBJECT('text', 'again')")
+    conn.commit()
+    worker.tick()
+    assert rows(conn, "SELECT payload FROM import_jobs") == [{"payload": '{"text": "again"}'}]
+
+
+def test_worker_recovers_stale_jobs_on_its_first_tick(conn, db_config, tmp_path) -> None:
+    # Regression: housekeeping used to wait until time.monotonic() passed 10 minutes,
+    # which on a freshly booted host meant the first recovery was skipped.
+    job_id = enqueue_job(conn, "paste_import", {"text": "x"}, created_by="me@example.com")
+    conn.commit()
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE import_jobs SET status = 'running', attempts = 1, "
+            "started_at = UTC_TIMESTAMP() - INTERVAL 2 HOUR WHERE id = %s",
+            (job_id,),
+        )
+    conn.commit()
+    worker = make_worker(db_config, tmp_path, ok_services())
+    assert worker.tick() is True  # recovered, re-queued, then run
+    [job] = rows(conn, "SELECT status FROM import_jobs WHERE id = %s", (job_id,))
+    assert job["status"] == "succeeded"
